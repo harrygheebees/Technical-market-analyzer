@@ -1,0 +1,82 @@
+"""
+Project Name: Multi-Asset Technical Trend Screener
+Author: Technical Analyst & B.Tech CSE Student
+Description: A lightweight Python utility to fetch historical market data, 
+calculate technical indicators (SMA, RSI), and output automated trend signals.
+"""
+
+import pandas as pd
+import yfinance as yf
+
+# Define the assets you want to analyze (e.g., Apple, Bitcoin, S&P 500 ETF)
+TICKERS = ["AAPL", "BTC-USD", "SPY"]
+
+
+def fetch_market_data(ticker_symbol):
+  print(f"\n--- Fetching Market Data for {ticker_symbol} ---")
+  try:
+    # Fetching 6 months of historical daily data
+    data = yf.download(ticker_symbol, period="6mo", interval="1d")
+    return data
+  except Exception as e:
+    print(f"Error fetching data for {ticker_symbol}: {e}")
+    return None
+
+
+def calculate_technical_indicators(data):
+  # Ensure data is clean and handle multi-index columns if returned by yfinance
+  if isinstance(data.columns, pd.MultiIndex):
+    data.columns = data.columns.get_level_values(0)
+
+  # Calculate 50-day and 200-day Simple Moving Averages (SMA)
+  data["SMA_50"] = data["Close"].rolling(window=50).mean()
+  data["SMA_200"] = data["Close"].rolling(window=200).mean()
+
+  # Calculate Relative Strength Index (RSI - 14 period)
+  delta = data["Close"].diff()
+  gain = (delta.where(delta > 0, 0)).rolling(window=14).mean()
+  loss = (-delta.where(delta < 0, 0)).rolling(window=14).mean()
+  rs = gain / loss
+  data["RSI_14"] = 100 - (100 / (1 + rs))
+
+  return data
+
+
+def generate_technical_signal(data, ticker_symbol):
+  latest = data.iloc[-1]
+  close_price = latest["Close"]
+  sma_50 = latest["SMA_50"]
+  rsi = latest["RSI_14"]
+
+  print(f"Asset: {ticker_symbol}")
+  print(f"Latest Closing Price: ${close_price:.2f}")
+  print(f"50-Day Moving Average: ${sma_50:.2f}")
+  print(f"RSI (14): {rsi:.2f}")
+
+  # Simple Trend Logic based on technical analysis rules
+  if close_price > sma_50 and rsi < 70:
+    print(
+        "Signal: BULLISH CONTINUATION (Price above 50 SMA with healthy RSI"
+        " momentum)"
+    )
+  elif close_price < sma_50 and rsi > 30:
+    print(
+        "Signal: BEARISH PRESSURE (Price below 50 SMA, monitoring support zones)"
+    )
+  else:
+    print(
+        "Signal: NEUTRAL / CONSOLIDATION (Awaiting market structure break or"
+        " overbought/oversold reset)"
+    )
+
+
+if _name_ == "_main_":
+  print("Starting Automated Technical Analysis Screener...")
+  for ticker in TICKERS:
+    df = fetch_market_data(ticker)
+    if df is not None and not df.empty:
+      df_analyzed = calculate_technical_indicators(df)
+      generate_technical_signal(df_analyzed, ticker)
+    else:
+      print(f"Skipping {ticker} due to missing data.")
+  print("\nAnalysis Complete.")
